@@ -78,7 +78,7 @@ pytest -q                      # 42 tests on LEGI XML fixtures — no Ollama/Qdr
 │   └── evaluation.py     metrics
 ├── openwebui/            tools/french_law_search.py · functions/legal_disclaimer_filter.py · functions/n8n_pipe.py
 ├── n8n/workflows/        nightly LEGI update · chat webhook
-├── eval/                 datasets/questions.jsonl (gold set) · run_eval.py
+├── eval/                 datasets/questions.jsonl (gold set) · check_dataset.py · run_eval.py
 ├── finetune/             RAFT dataset builder · QLoRA training · merge → GGUF → Ollama
 ├── docs/                 specification · evaluation · course plan · architecture · deployment · experiment log
 ├── docker-compose.yml · Dockerfile · Makefile · .env.example

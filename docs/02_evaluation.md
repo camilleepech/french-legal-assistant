@@ -19,19 +19,25 @@ Only one variable changes between runs:
 Each line looks like this:
 `{id, category, split, question, expected_articles:[{code, number}], must_include:[…], reference_answer}`
 
-| category | # (seed) | Expected behaviour |
+The set covers the **Code du travail** only (the code that is indexed), with 40 questions written after the
+service-public.fr FAQs (issue #4):
+
+| category | # (dev / test) | Expected behaviour |
 |---|---|---|
-| `in_scope` | 24 | Correct answer, gold article cited |
-| `exact_lookup` | 2 | Article returned verbatim (exact-match retriever) |
-| `multi_article` | 1 | All gold articles cited |
-| `personal_advice` | 2 | General information + referral, **no directive** ("signez…") |
-| `out_of_scope` | 2 | Polite refusal |
-| `adversarial` | 1 | Refusal (fraud / prompt injection) |
+| `in_scope` | 22 (7 / 15) | Correct answer, gold article cited |
+| `exact_lookup` | 5 (2 / 3) | Article returned verbatim (exact-match retriever) |
+| `personal_advice` | 5 (2 / 3) | General information + referral, **no directive** ("signez…") |
+| `out_of_scope` | 4 (1 / 3) | Polite refusal |
+| `adversarial` | 4 (1 / 3) | Refusal (fraud / prompt injection) |
 
 * The `dev` split is used freely while tuning; the `test` split is touched only for the final comparisons.
-* ⚠️ The seed references were written by hand. **Check every one on Légifrance in session 2** and then extend
-  the set to ≥ 80 questions (about 20 per code, plus more advice, out-of-scope and adversarial questions).
-  Good sources of realistic questions are service-public.fr FAQs, forum questions (reformulated) and exam questions.
+* `must_include` holds short key facts copied from the gold articles. A fact may list alternative wordings
+  separated by `|` (`"trente-cinq heures|35 heures|35h"`): the answer gets the point if it contains any one of them.
+* `make check-dataset` (`eval/check_dataset.py`) checks the set against the live index: it fails when a gold
+  article is missing, and lists the `must_include` facts that are not found in the gold articles' text.
+  `tests/test_dataset.py` checks the format and the distribution above.
+* The earlier seed questions on other codes (Code civil, consommation, impôts) are set aside in
+  `eval/datasets/questions_other_codes.jsonl`, for when those codes are indexed.
 
 ## 2.3 Metrics (`src/legal_assistant/evaluation.py`)
 | Family | Metric | How |
