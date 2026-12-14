@@ -69,3 +69,12 @@ def test_timeout_is_recorded_and_run_continues(client, tmp_path):  # noqa: F811
     assert "error" not in rows[0] and "error" not in rows[2]
     assert "ReadTimeout" in rows[1]["error"]
     assert summary_value((out / "summary.md").read_text(), "errors") == "1"
+
+
+def test_p50_latency_ignores_failed_calls(client, tmp_path):  # noqa: F811
+    # a timeout is reported under "errors", it must not drag the p50 of the answered calls
+    out = evaluate(make_args(tmp_path, limit=3, models=["lexfr"]),
+                   client=ScriptedClient(client, ["timeout", "timeout", 0.3]))
+    summary = (out / "summary.md").read_text()
+    assert float(summary_value(summary, "latency_p50_s")) >= 0.3
+    assert summary_value(summary, "errors") == "2"

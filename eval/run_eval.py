@@ -170,9 +170,11 @@ def write_summary(rows: list[dict], out_dir: Path, args, duration_s: float) -> N
         if all(v is None for v in vals):
             continue
         lines.append(f"| {k} | " + " | ".join("–" if v is None else f"{v}" for v in vals) + " |")
-    p50 = [round(median(r["latency_s"] for r in rows if r["model"] == m), 2) for m in models]
-    lines.append("| latency_p50_s | " + " | ".join(f"{v}" for v in p50) + " |")
-    errors = [sum("error" in r for r in rows if r["model"] == m) for m in models]
+    # metrics above and the p50 cover answered calls only; failed calls (timeouts, 5xx) are counted apart
+    answered = {m: [r["latency_s"] for r in rows if r["model"] == m and "error" not in r] for m in models}
+    p50 = [f"{round(median(answered[m]), 2)}" if answered[m] else "–" for m in models]
+    lines.append("| latency_p50_s | " + " | ".join(p50) + " |")
+    errors = [sum(r["model"] == m and "error" in r for r in rows) for m in models]
     lines.append("| errors | " + " | ".join(f"{v}" for v in errors) + " |")
     lines += ["", "## Behaviour by category (share OK)", "",
               "| category | " + " | ".join(models) + " |", "|---|" + "---|" * len(models)]
