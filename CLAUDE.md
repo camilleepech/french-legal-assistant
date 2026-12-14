@@ -18,7 +18,7 @@ LexFR : assistant d'information juridique sur le droit français (RAG sur la bas
 
 ## Environnement
 
-- **VM de déploiement** : `ssh legal@10.3.54.186`, Ubuntu 24.04, 4 vCPU (Xeon 4210, AVX-512), 8 Go, 40 Go, `sudo` sans mot de passe. Le mot de passe SSH est fourni par Thomas. Accessible uniquement depuis le réseau de l'école.
+- **VM de déploiement** : **`ssh lexfr-vm`** (alias configuré dans `~/.ssh/config` avec une clé dédiée, sans mot de passe), Ubuntu 24.04, 4 vCPU (Xeon 4210, AVX-512), 8 Go, 40 Go, `sudo` sans mot de passe. Accessible uniquement depuis le réseau de l'école. Hôte, utilisateur, dossier du repo sur la VM et mot de passe de secours : `.env.agent` à la racine (local, ignoré par git ; modèle dans `.env.agent.example`).
 - **LLM 100 % local sur CPU** : `qwen2.5:3b` et `bge-m3` dans Ollama sur la VM. Le serveur de l'école (`locallm.mtp.epf.fr`) renvoie des 504 : il reste hors du chemin par défaut.
 - Les tests tournent sans Ollama ni Qdrant (faux LLM et faux embedder) : voir le README.
 
