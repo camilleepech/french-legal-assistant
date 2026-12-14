@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
-rerank = ["fastembed>=0.4"]                                   # ONNX cross-encoder, CPU-friendly, no torch
+rerank = ["fastembed>=0.10"]                                  # ONNX cross-encoder, CPU-friendly, no torch; add_custom_model
 rerank-torch = ["sentence-transformers>=3.0"]                 # alternative rerankers (needs torch)
 hf = ["huggingface_hub>=0.24", "pyarrow>=15"]                 # pre-embedded AgentPublic/legi dataset
 eval = ["pandas>=2.0", "tabulate>=0.9"]

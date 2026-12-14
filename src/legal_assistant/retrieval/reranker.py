@@ -1,9 +1,8 @@
 """Cross-encoder reranking (CPU-friendly).
 
 Default: the **int8** ONNX export of `jinaai/jina-reranker-v2-base-multilingual` through **fastembed**
-(ONNX runtime, no PyTorch). Measured on the 4-vCPU VM, 20 Code du travail candidates cut to 800 characters:
-int8 2.6 s / +0.8 GB RAM, fp32 5.6 s / +1.15 GB, same top-1 on 6/6 questions. Cost grows with text length
-(30 full articles in fp32: 11–20 s), hence RERANK_MAX_CHARS and CANDIDATES_K.
+(ONNX runtime, no PyTorch): about twice as fast as fp32 on the VM, with less RAM. Cost grows with the number
+and length of candidates, hence CANDIDATES_K and RERANK_MAX_CHARS. Measurements: docs/05_deployment_proxmox.md §5.6.
 Fallback: any sentence-transformers CrossEncoder (e.g. `BAAI/bge-reranker-v2-m3`) if
 `sentence-transformers` is installed (heavier: needs torch).
 """
@@ -13,14 +12,23 @@ from __future__ import annotations
 import logging
 import os
 from functools import lru_cache
+from typing import NamedTuple
 
 from ..models import RetrievedChunk
 
 log = logging.getLogger(__name__)
 
-# ONNX files of known repos that fastembed does not list: alias -> (HF repo, file inside the repo)
-CUSTOM_MODELS = {
-    "jinaai/jina-reranker-v2-base-multilingual-int8": ("jinaai/jina-reranker-v2-base-multilingual", "onnx/model_int8.onnx"),
+class _OnnxFile(NamedTuple):
+    repo: str  # Hugging Face repo
+    model_file: str  # ONNX file inside the repo
+    license: str
+
+
+# ONNX files of known repos that fastembed does not list, by the alias used in RERANKER_MODEL
+_CUSTOM_MODELS = {
+    "jinaai/jina-reranker-v2-base-multilingual-int8": _OnnxFile(
+        "jinaai/jina-reranker-v2-base-multilingual", "onnx/model_int8.onnx", "cc-by-nc-4.0"
+    ),
 }
 
 
@@ -28,13 +36,11 @@ def _register_custom(model_name: str) -> None:
     from fastembed.common.model_description import ModelSource
     from fastembed.rerank.cross_encoder import TextCrossEncoder
 
-    if model_name not in CUSTOM_MODELS:
+    spec = _CUSTOM_MODELS.get(model_name)
+    if spec is None or any(m["model"] == model_name for m in TextCrossEncoder.list_supported_models()):
         return
-    if any(m["model"] == model_name for m in TextCrossEncoder.list_supported_models()):
-        return
-    repo, model_file = CUSTOM_MODELS[model_name]
     TextCrossEncoder.add_custom_model(
-        model=model_name, sources=ModelSource(hf=repo), model_file=model_file, license="cc-by-nc-4.0"
+        model=model_name, sources=ModelSource(hf=spec.repo), model_file=spec.model_file, license=spec.license
     )
 
 

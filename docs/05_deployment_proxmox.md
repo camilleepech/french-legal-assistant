@@ -122,6 +122,10 @@ Le chiffre de ~420 tokens/s noté au ticket #2 était faux (probablement un prom
 
 Premier appel après démarrage de l'API : +5 s (chargement du reranker, mis en cache dans le volume `models`).
 
+Effet de la troncature à 800 caractères (reranker int8, 20 candidats, 8 questions) : même premier article sur 8/8,
+4,75 articles communs sur 6 en moyenne avec le classement sur texte complet, 2,7 s au lieu de 4,9 s. L'effet sur
+le Recall@5 reste à mesurer avec le jeu d'évaluation.
+
 **Bout en bout, `lexfr` en streaming** (4 questions du Code du travail)
 
 | | Médiane | Max |
@@ -144,8 +148,9 @@ complète prend 16 à 21 s.
 | n8n | 0,43 Go |
 | Qdrant (Code du travail) | 0,08 Go |
 
-Avec le reranker fp32, la VM est montée à 7,46 Go et le noyau a tué Ollama par manque de mémoire pendant un test :
-d'où le reranker int8 par défaut. Ne pas lancer de second process de reranking à côté de l'API.
+Avec le reranker fp32, la VM est montée à 7,46 Go. Pendant les tests, le noyau a tué Ollama trois fois par manque
+de mémoire, chaque fois qu'un script de mesure chargeait un second reranker à côté de l'API : d'où le reranker int8
+par défaut. Ne pas lancer de second process de reranking à côté de la stack ; Ollama se recharge seul après un OOM.
 
 ## 5.7 Dépannage
 
