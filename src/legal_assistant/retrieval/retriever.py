@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 @dataclass
 class RetrievalOptions:
     mode: str = "hybrid"  # dense | sparse | hybrid
-    candidates_k: int = 30
+    candidates_k: int = 20
     top_k: int = 6
     rerank: bool = True
     text_ids: list[str] | None = None  # restrict to some codes
@@ -36,7 +36,7 @@ class Retriever:
         if self._reranker is None:
             from .reranker import get_reranker
 
-            self._reranker = get_reranker(self.settings.reranker_model)
+            self._reranker = get_reranker(self.settings.reranker_model, self.settings.rerank_max_chars)
         return self._reranker
 
     def default_options(self) -> RetrievalOptions:
