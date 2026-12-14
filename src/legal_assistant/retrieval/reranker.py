@@ -1,8 +1,9 @@
 """Cross-encoder reranking (CPU-friendly).
 
-Default: `jinaai/jina-reranker-v2-base-multilingual` through **fastembed** (ONNX runtime, no PyTorch,
-~1.5 GB RAM). Cost grows with text length: on the 4-vCPU VM, 30 full Code du travail articles take
-11–20 s, 20 articles cut to 800 characters ~5 s (RERANK_MAX_CHARS, CANDIDATES_K).
+Default: the **int8** ONNX export of `jinaai/jina-reranker-v2-base-multilingual` through **fastembed**
+(ONNX runtime, no PyTorch). Measured on the 4-vCPU VM, 20 Code du travail candidates cut to 800 characters:
+int8 2.6 s / +0.8 GB RAM, fp32 5.6 s / +1.15 GB, same top-1 on 6/6 questions. Cost grows with text length
+(30 full articles in fp32: 11–20 s), hence RERANK_MAX_CHARS and CANDIDATES_K.
 Fallback: any sentence-transformers CrossEncoder (e.g. `BAAI/bge-reranker-v2-m3`) if
 `sentence-transformers` is installed (heavier: needs torch).
 """
@@ -16,6 +17,25 @@ from functools import lru_cache
 from ..models import RetrievedChunk
 
 log = logging.getLogger(__name__)
+
+# ONNX files of known repos that fastembed does not list: alias -> (HF repo, file inside the repo)
+CUSTOM_MODELS = {
+    "jinaai/jina-reranker-v2-base-multilingual-int8": ("jinaai/jina-reranker-v2-base-multilingual", "onnx/model_int8.onnx"),
+}
+
+
+def _register_custom(model_name: str) -> None:
+    from fastembed.common.model_description import ModelSource
+    from fastembed.rerank.cross_encoder import TextCrossEncoder
+
+    if model_name not in CUSTOM_MODELS:
+        return
+    if any(m["model"] == model_name for m in TextCrossEncoder.list_supported_models()):
+        return
+    repo, model_file = CUSTOM_MODELS[model_name]
+    TextCrossEncoder.add_custom_model(
+        model=model_name, sources=ModelSource(hf=repo), model_file=model_file, license="cc-by-nc-4.0"
+    )
 
 
 def rerank_inputs(candidates: list[RetrievedChunk], max_chars: int) -> list[str]:
@@ -34,6 +54,7 @@ class Reranker:
         try:
             from fastembed.rerank.cross_encoder import TextCrossEncoder
 
+            _register_custom(model_name)
             self._model = TextCrossEncoder(model_name=model_name, cache_dir=os.getenv("FASTEMBED_CACHE_PATH"))
             self._backend = "fastembed"
         except Exception as e:  # model not supported by fastembed or package missing

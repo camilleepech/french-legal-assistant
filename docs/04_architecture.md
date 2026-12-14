@@ -28,7 +28,7 @@
 | Hybrid dense + BM25 | Legal text mixes concepts ("licenciement abusif") and exact tokens (`L1234-9`, "préavis"). BM25 is strong on the second |
 | bge-m3 | Multilingual, good French quality, 8k context, served by Ollama, and the **same model** DINUM used for its pre-embedded dataset |
 | Qdrant | Named dense and sparse vectors, server-side RRF, payload filters (code, number, status), int8 quantisation for large corpora |
-| Reranker with fastembed/ONNX | No PyTorch in the image; on the 4-vCPU VM ~5 s for 20 candidates cut to 800 characters (`RERANK_MAX_CHARS`), 11–20 s for 30 full articles |
+| Reranker with fastembed/ONNX (int8) | No PyTorch in the image; on the 4-vCPU VM ~2.6 s for 20 candidates cut to 800 characters (`RERANK_MAX_CHARS`), +0.8 GB RAM; fp32 is 2x slower and needs ~0.4 GB more |
 | OpenAI-compatible API, strategies as "models" | Open WebUI, n8n and the eval script all use the same endpoint, so strategies can be swapped from the UI |
 | Disclaimer and sources added in code | 100 % reliable, unlike asking a small LLM to remember to add them |
 | Only `VIGUEUR` / `ABROGE_DIFF` (and optionally `VIGUEUR_DIFF`) versions | Answers must reflect the law in force; future versions are labelled |

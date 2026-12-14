@@ -63,7 +63,7 @@ class Settings:
     top_k: int = field(default_factory=lambda: _int("TOP_K", 6))
     rerank: bool = field(default_factory=lambda: _bool("RERANK", True))
     reranker_model: str = field(
-        default_factory=lambda: os.getenv("RERANKER_MODEL", "jinaai/jina-reranker-v2-base-multilingual")
+        default_factory=lambda: os.getenv("RERANKER_MODEL", "jinaai/jina-reranker-v2-base-multilingual-int8")
     )
     # chars of each candidate scored by the reranker (0 = all): long articles make CPU reranking slow
     rerank_max_chars: int = field(default_factory=lambda: _int("RERANK_MAX_CHARS", 800))
