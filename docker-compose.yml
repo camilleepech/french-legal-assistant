@@ -78,6 +78,9 @@ services:
       OPENAI_API_BASE_URLS: http://lexfr-api:8000/v1
       OPENAI_API_KEYS: ${LEXFR_API_KEY:-lexfr}
       DEFAULT_MODELS: lexfr
+      # the school network drops WebSocket upgrades: with websockets on, answers are generated but never shown.
+      # Socket.IO over HTTP long-polling works everywhere (fine for a handful of users).
+      ENABLE_WEBSOCKET_SUPPORT: "False"
       # background tasks cost a full LLM call each on CPU: off by default
       ENABLE_TITLE_GENERATION: "False"
       ENABLE_TAGS_GENERATION: "False"
