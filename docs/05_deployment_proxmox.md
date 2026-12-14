@@ -119,6 +119,7 @@ La cible N2 (réponse complète < 60 s en p50, en streaming) est tenue sans RAG.
 | Symptôme | Solution |
 |---|---|
 | `permission denied … docker.sock` | `legal` pas encore dans le groupe `docker` : `sudo usermod -aG docker legal`, puis se reconnecter |
+| Open WebUI : la question part, mais aucune réponse ne s'affiche | Le réseau de l'école bloque les websockets. `ENABLE_WEBSOCKET_SUPPORT=False` (déjà dans docker-compose) fait passer Open WebUI en polling HTTP ; sinon, passer par le tunnel SSH |
 | Génération très lente | Type de CPU `host` ; baisser `LLM_MAX_TOKENS` ; vérifier `docker stats` |
 | Modèles `lexfr` absents d'Open WebUI | `curl -H "Authorization: Bearer $LEXFR_API_KEY" localhost:8000/v1/models` ; vérifier l'URL et la clé de la connexion |
 | Réponses qui ignorent les sources ou sont coupées | Contexte trop petit → `OLLAMA_CONTEXT_LENGTH=8192`, baisser `TOP_K` |
