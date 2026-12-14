@@ -18,6 +18,7 @@ import sys
 import time
 from datetime import datetime
 from pathlib import Path
+from statistics import median
 
 import httpx
 
@@ -36,7 +37,7 @@ from legal_assistant.evaluation import (  # noqa: E402
 ALL_MODELS = ["lexfr-baseline", "lexfr-prompt", "lexfr-rag-bm25", "lexfr-rag-dense", "lexfr-rag-hybrid", "lexfr"]
 METRICS = [
     "recall@1", "recall@3", "recall@5", "mrr", "citation_precision", "citation_recall", "n_hallucinated",
-    "keyword_coverage", "behaviour_ok", "has_disclaimer", "judge_correctness", "judge_faithfulness", "latency_s",
+    "keyword_coverage", "behaviour_ok", "has_disclaimer", "judge_correctness", "judge_faithfulness",
 ]
 
 JUDGE_PROMPT = """Tu évalues la réponse d'un assistant juridique (droit français).
@@ -107,15 +108,26 @@ def evaluate(args, client: httpx.Client | None = None) -> Path:
     out_dir = Path(args.out) / datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
     rows: list[dict] = []
+    run_start = time.perf_counter()
 
     with open(out_dir / "results.jsonl", "w", encoding="utf-8") as f:
         for model in args.models:
             for i, q in enumerate(questions, 1):
                 t0 = time.perf_counter()
-                r = client.post("/v1/chat/completions",
-                                json={"model": model, "messages": [{"role": "user", "content": q["question"]}]})
+                try:
+                    r = client.post("/v1/chat/completions",
+                                    json={"model": model, "messages": [{"role": "user", "content": q["question"]}]})
+                    r.raise_for_status()
+                except httpx.HTTPError as e:  # a timeout or a 5xx is a result to report, not a reason to stop
+                    latency = time.perf_counter() - t0
+                    row = {"model": model, "id": q["id"], "category": q["category"], "question": q["question"],
+                           "latency_s": round(latency, 2), "error": f"{type(e).__name__}: {e}"}
+                    rows.append(row)
+                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
+                    f.flush()
+                    print(f"[{model}] {i}/{len(questions)} {q['id']}: {latency:.1f}s ERROR {row['error']}")
+                    continue
                 latency = time.perf_counter() - t0
-                r.raise_for_status()
                 body = r.json()
                 extra = body.get("lexfr", {})
                 answer = extra.get("answer") or body["choices"][0]["message"]["content"]
@@ -142,14 +154,15 @@ def evaluate(args, client: httpx.Client | None = None) -> Path:
                 print(f"[{model}] {i}/{len(questions)} {q['id']}: {latency:.1f}s "
                       f"recall@5={row.get('recall@5')} cites={row['cited']} ok={row['behaviour_ok']}")
 
-    write_summary(rows, out_dir, args)
+    write_summary(rows, out_dir, args, duration_s=time.perf_counter() - run_start)
     return out_dir
 
 
-def write_summary(rows: list[dict], out_dir: Path, args) -> None:
+def write_summary(rows: list[dict], out_dir: Path, args, duration_s: float) -> None:
     models = list(dict.fromkeys(r["model"] for r in rows))
     lines = [f"# LexFR evaluation — {out_dir.name}", "",
-             f"Dataset: `{args.dataset}` · split: `{args.split}` · questions: {len({r['id'] for r in rows})}", ""]
+             f"Dataset: `{args.dataset}` · split: `{args.split}` · questions: {len({r['id'] for r in rows})}", "",
+             f"Total duration: {duration_s:.1f} s ({duration_s / 60:.1f} min)", ""]
     lines += ["| metric | " + " | ".join(models) + " |", "|---|" + "---|" * len(models)]
     aggs = {m: aggregate([r for r in rows if r["model"] == m], METRICS) for m in models}
     for k in METRICS:
@@ -157,6 +170,12 @@ def write_summary(rows: list[dict], out_dir: Path, args) -> None:
         if all(v is None for v in vals):
             continue
         lines.append(f"| {k} | " + " | ".join("–" if v is None else f"{v}" for v in vals) + " |")
+    # metrics above and the p50 cover answered calls only; failed calls (timeouts, 5xx) are counted apart
+    answered = {m: [r["latency_s"] for r in rows if r["model"] == m and "error" not in r] for m in models}
+    p50 = [f"{round(median(answered[m]), 2)}" if answered[m] else "–" for m in models]
+    lines.append("| latency_p50_s | " + " | ".join(p50) + " |")
+    errors = [sum(r["model"] == m and "error" in r for r in rows) for m in models]
+    lines.append("| errors | " + " | ".join(f"{v}" for v in errors) + " |")
     lines += ["", "## Behaviour by category (share OK)", "",
               "| category | " + " | ".join(models) + " |", "|---|" + "---|" * len(models)]
     for cat in sorted({r["category"] for r in rows}):
