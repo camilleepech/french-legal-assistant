@@ -18,13 +18,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
-from unidecode import unidecode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from legal_assistant.evaluation import fact_in  # noqa: E402
 
-Fetch = Callable[[str | None, str], list[str]]  # (code, number) -> texts of the matching chunks
+Fetch = Callable[[str | None, str], list[str]]  # (code, number) -> texts of the matching chunks in force
 
 
 @dataclass
@@ -42,7 +41,7 @@ def check_dataset(questions: list[dict], fetch: Fetch) -> Report:
             if not texts:
                 report.missing.append((q["id"], f"{ref.get('code')}, art. {ref['number']}"))
             gold += texts
-        corpus = " ".join(unidecode(" ".join(gold)).lower().split())
+        corpus = " ".join(gold)
         report.unsupported += [(q["id"], fact) for fact in q.get("must_include", []) if not fact_in(fact, corpus)]
     return report
 
@@ -52,7 +51,7 @@ def api_fetch(client: httpx.Client) -> Fetch:
         params = {"number": number, **({"code": code} if code else {})}
         r = client.get("/articles", params=params)
         r.raise_for_status()
-        return [a["text"] for a in r.json()["results"]]
+        return [a["text"] for a in r.json()["results"] if a.get("status", "VIGUEUR") == "VIGUEUR"]
 
     return fetch
 

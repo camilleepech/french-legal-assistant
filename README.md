@@ -61,7 +61,7 @@ For the full guide (Proxmox CPU type, Open WebUI tool/filter/pipe, n8n import), 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[api,hf,rerank,dev]"
-pytest -q                      # 42 tests on LEGI XML fixtures — no Ollama/Qdrant needed
+pytest -q                      # 55 tests on LEGI XML fixtures — no Ollama/Qdrant needed
 ```
 
 ## Repository layout
