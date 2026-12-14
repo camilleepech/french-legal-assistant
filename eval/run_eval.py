@@ -5,7 +5,7 @@
     python eval/run_eval.py --judge-url https://api.mistral.ai/v1 --judge-model mistral-small-latest --judge-key $KEY
 
 Writes <out>/<timestamp>/results.jsonl (one row per question × strategy) and summary.md.
-On a CPU VM a full run (35 questions × 6 strategies) takes a while: start with --limit and a few models.
+On a CPU VM a full run (40 questions × 6 strategies) takes a while: start with --limit and a few models.
 """
 
 from __future__ import annotations

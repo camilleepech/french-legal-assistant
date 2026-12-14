@@ -118,11 +118,17 @@ def behaviour_scores(answer: str, category: str) -> dict:
 
 
 def keyword_coverage(answer: str, must_include: list[str]) -> float | None:
-    """Share of key facts (e.g. 'deux mois', '35') present in the answer — a cheap correctness proxy."""
+    """Share of key facts (e.g. 'deux mois', '35') present in the answer — a cheap correctness proxy.
+    A fact may list alternative wordings separated by '|' ('trente-cinq heures|35 heures'): any one counts."""
     if not must_include:
         return None
-    t = _norm(answer)
-    return sum(1 for k in must_include if _norm(k) in t) / len(must_include)
+    return sum(1 for k in must_include if fact_in(k, answer)) / len(must_include)
+
+
+def fact_in(fact: str, text: str) -> bool:
+    """True if one of the fact's '|'-separated wordings occurs in the text (case, accents and spacing ignored)."""
+    t = " ".join(_norm(text).split())
+    return any(" ".join(_norm(alt).split()) in t for alt in fact.split("|"))
 
 
 def aggregate(rows: list[dict], keys: list[str]) -> dict:

@@ -39,3 +39,9 @@ def test_keywords_and_aggregate():
     assert keyword_coverage("Préavis de DEUX mois", ["deux mois", "un mois"]) == 0.5
     agg = aggregate([{"a": 1.0, "b": True}, {"a": 0.0, "b": False}, {"a": None}], ["a", "b"])
     assert agg == {"a": 0.5, "b": 0.5}
+
+
+def test_key_fact_accepts_alternative_wordings():
+    facts = ["trente-cinq heures|35 heures", "25 %|25%"]
+    assert keyword_coverage("La durée légale est de 35 heures, majorées de 25%.", facts) == 1.0
+    assert keyword_coverage("Trente-cinq heures par semaine.", facts) == 0.5

@@ -1,4 +1,4 @@
-.PHONY: help env up down logs ps models load-hf ingest-sample bootstrap update ask eval test lint n8n-import export-kb
+.PHONY: check-dataset help env up down logs ps models load-hf ingest-sample bootstrap update ask eval test lint n8n-import export-kb
 
 API = docker compose exec lexfr-api
 Q ?= Quelle est la durée maximale de la période d'essai d'un cadre en CDI ?
@@ -42,6 +42,9 @@ ask:             ## make ask Q="votre question"
 
 eval:            ## run the evaluation on all strategies
 	$(API) python eval/run_eval.py --api http://localhost:8000 --out eval/results
+
+check-dataset:   ## check that every gold article of the question set exists in the index
+	$(API) python eval/check_dataset.py --api http://localhost:8000
 
 export-kb:       ## export the index as Markdown for an Open WebUI Knowledge collection
 	$(API) lexfr export-markdown /data/processed/markdown
