@@ -160,7 +160,7 @@ class Assistant:
 
     # ---------------------------------------------------------------------------------------
     def footer(self, prepared: Prepared, answer_text: str) -> str:
-        if prepared.passthrough or prepared.strategy.id == "lexfr-baseline":
+        if prepared.passthrough:
             return ""
         parts: list[str] = []
         if prepared.sources:
