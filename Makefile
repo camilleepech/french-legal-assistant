@@ -1,6 +1,8 @@
 .PHONY: check-dataset help env up down logs ps models load-hf ingest-sample bootstrap update ask eval test lint n8n-import export-kb
 
 API = docker compose exec lexfr-api
+SPLIT ?= test
+MODELS ?=
 Q ?= Quelle est la durée maximale de la période d'essai d'un cadre en CDI ?
 
 help:            ## show this help
@@ -40,8 +42,8 @@ update:          ## apply new daily DILA archives
 ask:             ## make ask Q="votre question"
 	$(API) lexfr ask "$(Q)"
 
-eval:            ## run the evaluation on all strategies
-	$(API) python eval/run_eval.py --api http://localhost:8000 --out eval/results
+eval:            ## run the evaluation (all strategies, test split; e.g. make eval SPLIT=dev MODELS="lexfr lexfr-baseline")
+	$(API) python eval/run_eval.py --api http://localhost:8000 --out eval/results --split $(SPLIT) $(if $(MODELS),--models $(MODELS))
 
 check-dataset:   ## check that every gold article of the question set exists in the index
 	$(API) python eval/check_dataset.py --api http://localhost:8000
