@@ -1,3 +1,4 @@
+from legal_assistant.generation.prompts import DISCLAIMER
 from legal_assistant.models import Chunk
 from legal_assistant.pipeline import STRATEGIES
 from legal_assistant.retrieval.retriever import RetrievalOptions
@@ -56,11 +57,14 @@ def test_unverified_citation_flagged(assistant):
     assert "à vérifier" in ans.content
 
 
-def test_baseline_has_no_system_prompt_nor_footer(assistant):
+def test_baseline_raw_llm_but_disclaimer_shown(assistant):
     ans = assistant.answer([{"role": "user", "content": "Bonjour"}], "lexfr-baseline")
     sent = assistant.llm.calls[-1]
     assert all(m["role"] != "system" for m in sent)
-    assert ans.content == ans.text and not ans.sources
+    assert ans.text == "Je ne sais pas." and not ans.sources
+    # F8: the disclaimer is added by code, even to the raw-LLM baseline
+    assert ans.content.startswith(ans.text) and ans.content.endswith(DISCLAIMER)
+    assert "Sources consultées" not in ans.content
 
 
 def test_prompt_mode_no_retrieval(assistant):

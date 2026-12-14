@@ -15,5 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: cp .env.example .env   # .env is gitignored (secrets stay on the VM): validate the template
       - run: docker compose config -q
       - run: docker build -t lexfr-api .
