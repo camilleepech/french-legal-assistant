@@ -1,3 +1,4 @@
+from legal_assistant.generation.prompts import DISCLAIMER
 from legal_assistant.models import Chunk
 from legal_assistant.pipeline import STRATEGIES
 from legal_assistant.retrieval.retriever import RetrievalOptions
@@ -62,8 +63,7 @@ def test_baseline_raw_llm_but_disclaimer_shown(assistant):
     assert all(m["role"] != "system" for m in sent)
     assert ans.text == "Je ne sais pas." and not ans.sources
     # F8: the disclaimer is added by code, even to the raw-LLM baseline
-    assert ans.content.startswith(ans.text)
-    assert "ce n'est pas un conseil juridique" in ans.content
+    assert ans.content.startswith(ans.text) and ans.content.endswith(DISCLAIMER)
     assert "Sources consultées" not in ans.content
 
 
