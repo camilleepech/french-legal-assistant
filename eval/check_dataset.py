@@ -1,6 +1,6 @@
 """Check the gold question set against the live index.
 
-    python eval/check_dataset.py --api http://localhost:8000 --api-key $LEXFR_API_KEY
+    python eval/check_dataset.py --api http://localhost:8000 --api-key $LEXFR_API_KEY [--dataset questions.jsonl]
 
 Fails (exit 1) when an `expected_articles` entry is not in the index. Also lists the `must_include` facts
 that do not appear verbatim in the gold articles' text: those need a human look (the fact may be paraphrased,
@@ -16,6 +16,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -56,15 +57,41 @@ def api_fetch(client: httpx.Client) -> Fetch:
     return fetch
 
 
+DATASETS = Path(__file__).resolve().parent / "datasets"
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "lexfr-api")  # the API on this machine, or from another container
+
+
+def resolve_dataset(name: str) -> Path:
+    """Only files of eval/datasets/ can be checked: the argument is a file name, not a path."""
+    candidates = {p.name: p for p in DATASETS.glob("*.jsonl")}
+    if name not in candidates:
+        raise ValueError(f"unknown dataset {name!r}; choose one of {sorted(candidates)}")
+    return candidates[name]
+
+
+def local_api_url(url: str) -> str:
+    """The check only talks to a LexFR API on this machine (directly or through an SSH tunnel)."""
+    parts = urlsplit(url)
+    hosts = {h: h for h in LOCAL_HOSTS}
+    if parts.scheme not in ("http", "https") or parts.hostname not in hosts:
+        raise ValueError(f"--api must point to a local LexFR API ({', '.join(LOCAL_HOSTS)}), got {url!r}")
+    scheme = "https" if parts.scheme == "https" else "http"
+    return f"{scheme}://{hosts[parts.hostname]}:{int(parts.port or 8000)}"
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--api", default=os.getenv("LEXFR_API", "http://localhost:8000"))
     p.add_argument("--api-key", default=os.getenv("LEXFR_API_KEY", ""))
-    p.add_argument("--dataset", default=str(Path(__file__).parent / "datasets" / "questions.jsonl"))
+    p.add_argument("--dataset", default="questions.jsonl", help="file name in eval/datasets/")
     args = p.parse_args()
-    questions = [json.loads(line) for line in Path(args.dataset).read_text(encoding="utf-8").splitlines() if line.strip()]
+    try:
+        dataset, api = resolve_dataset(args.dataset), local_api_url(args.api)
+    except ValueError as e:
+        p.error(str(e))
+    questions = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
     headers = {"Authorization": f"Bearer {args.api_key}"} if args.api_key else {}
-    with httpx.Client(base_url=args.api, headers=headers, timeout=30) as client:
+    with httpx.Client(base_url=api, headers=headers, timeout=30) as client:
         report = check_dataset(questions, api_fetch(client))
     n_refs = sum(len(q.get("expected_articles", [])) for q in questions)
     print(f"{len(questions)} questions, {n_refs} expected articles, {len(report.missing)} missing from the index")
