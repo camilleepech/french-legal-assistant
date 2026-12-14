@@ -57,11 +57,27 @@ après un redémarrage de la VM. `ollama-pull` est une tâche ponctuelle, qui ne
 ```bash
 make ingest-sample     # test rapide sur les fixtures (10 s)
 make load-hf           # RAPIDE : codes de LEXFR_CODES pré-vectorisés (dataset DINUM / AgentPublic)
+docker compose exec lexfr-api lexfr stats              # nombre de chunks indexés
 docker compose exec lexfr-api lexfr check-embeddings   # bge-m3 local vs vecteurs publiés : > 0,95 attendu
-docker compose exec lexfr-api lexfr set-state 20261201-000000   # date du dataset → active les mises à jour quotidiennes
+docker compose exec lexfr-api lexfr set-state 20261031-080840   # date du dataset → point de départ des mises à jour DILA
 make ask Q="Quelle est la durée maximale de la période d'essai d'un cadre ?"
 ```
 Alternative (XML officiel, vectorisé sur CPU, plusieurs heures pour un gros code) : `make bootstrap`.
+
+**Code du travail, chargé le 14/12/2026** (`LEXFR_CODES=LEGITEXT000006072050`) :
+
+| | Valeur |
+|---|---|
+| Fichier téléchargé | `data/legi-latest/legi_code_du_travail/…part_0.parquet`, 262 Mo |
+| Durée de `load-hf` | ~1 min 20 (aucun calcul d'embedding) |
+| Articles en vigueur (`VIGUEUR`, plus `VIGUEUR_DIFF` : versions futures) | 11 572 |
+| Chunks indexés (`lexfr stats`) | 11 871 |
+| `check-embeddings` (50 chunks) | cosinus min 0,9999, moyen 1,0000 |
+| Date du dataset | dossier mis à jour sur Hugging Face le 31/10/2026 08:08 UTC → `set-state 20261031-080840` |
+
+La date du dataset se lit avec `HfApi().get_paths_info(…, expand=True).last_commit`. Les archives quotidiennes
+de la DILA ne remontent qu'au 08/11/2026 (date du dernier dump global) : les modifications publiées entre le 31/10 et le 08/11
+ne sont rattrapables qu'avec `make bootstrap`.
 
 ## 5.4 Open WebUI (http://10.3.54.186:3000)
 
@@ -83,36 +99,58 @@ Activer le workflow *LexFR – nightly LEGI update* : il tourne à 05:30, appell
 
 ## 5.6 Performances mesurées sur la VM
 
-Mesures du 14/12/2026 : `qwen2.5:3b` (Q4_K_M) dans Ollama, Xeon Silver 4210, 4 vCPU, 8 Go, sans GPU.
-Question type : « Combien de temps dure la période d'essai d'un cadre en CDI ? », 3 passages par ligne.
+Mesures du 14/12/2026 : `qwen2.5:3b` (Q4_K_M) dans Ollama, Xeon Silver 4210, 4 vCPU, 8 Go, sans GPU ;
+Code du travail indexé, reranker int8 actif, `CANDIDATES_K=20`, `TOP_K=6`, `RERANK_MAX_CHARS=800`.
 
-**Débit brut d'Ollama** (`/api/chat`, compteurs d'Ollama)
+**Débit brut d'Ollama** (compteurs d'Ollama)
 
 | | Valeur |
 |---|---|
-| Génération | **8,4 à 9,0 tokens/s** |
-| Lecture du prompt (non mis en cache) | ~420 tokens/s |
-| Réponse type | 100 à 150 tokens, 12 à 17 s |
+| Lecture du prompt | **35 à 40 tokens/s**, quelle que soit la longueur (limite de calcul des 4 vCPU) |
+| Génération | 8,4 à 9,0 tokens/s, 6,2 à 6,6 tokens/s quand la RAM est pleine |
 
-**Bout en bout, via l'API LexFR en streaming** (ce que voit Open WebUI)
+Le chiffre de ~420 tokens/s noté au ticket #2 était faux (probablement un prompt déjà en cache dans Ollama).
 
-| Modèle | Premier token | Réponse complète |
+**Recherche** (`POST /search`, à chaud, 8 requêtes)
+
+| | Médiane | Max |
 |---|---|---|
-| `lexfr-baseline` | ~1 s | 9 à 16 s |
-| `lexfr-prompt` | 0,2 s à chaud ; ~9 s au premier appel après démarrage | 16 à 21 s |
+| Hybride sans reranker | 0,17 s | 0,38 s |
+| Hybride + reranker int8 (20 candidats) | **2,73 s** | 2,96 s |
+| Même chose avec le reranker fp32 | 5,9 s | 6,2 s |
+| fp32, 30 candidats non tronqués | 11,9 s | 17,7 s |
 
-La cible N2 (réponse complète < 60 s en p50, en streaming) est tenue sans RAG. Le temps des stratégies RAG
-(recherche, reranker, prompt plus long) sera mesuré avec le Code du travail indexé.
+Premier appel après démarrage de l'API : +5 s (chargement du reranker, mis en cache dans le volume `models`).
 
-**Mémoire**, stack au repos après une réponse : 4,1 Go utilisés sur 7,8 Go.
+Effet de la troncature à 800 caractères (reranker int8, 20 candidats, 8 questions) : même premier article sur 8/8,
+4,75 articles communs sur 6 en moyenne avec le classement sur texte complet, 2,7 s au lieu de 4,9 s. L'effet sur
+le Recall@5 reste à mesurer avec le jeu d'évaluation.
+
+**Bout en bout, `lexfr` en streaming** (4 questions du Code du travail)
+
+| | Médiane | Max |
+|---|---|---|
+| Premier token | 59 s | 66 s |
+| Réponse complète | 88 s | 193 s (réponse coupée à `LLM_MAX_TOKENS=800`) |
+
+Le temps se passe à lire le prompt : 6 sources font 2 100 à 2 500 tokens, soit ~60 s. La recherche et le reranking
+ne pèsent que 3 s. **La cible N2 (p50 < 60 s) n'est pas tenue avec le RAG** : la réduction des sources envoyées au LLM
+(`TOP_K`, longueur des articles) est à régler et mesurer dans l'évaluation. Sans RAG (`lexfr-prompt`), la réponse
+complète prend 16 à 21 s.
+
+**Mémoire**, stack complète après des réponses RAG : 6,9 à 7,3 Go utilisés sur 7,8 Go, sans swap.
 
 | Conteneur | RAM |
 |---|---|
-| Ollama (`qwen2.5:3b` chargé) | 2,6 Go |
-| Open WebUI | 0,9 Go |
-| n8n | 0,5 Go |
-| API LexFR (reranker pas encore chargé) | 0,16 Go |
-| Qdrant (index vide) | 0,04 Go |
+| Ollama (`qwen2.5:3b` + `bge-m3` chargés) | 4,0 à 4,7 Go |
+| API LexFR (reranker int8 chargé) | 0,9 Go (1,7 Go avec le reranker fp32) |
+| Open WebUI | 0,65 Go |
+| n8n | 0,43 Go |
+| Qdrant (Code du travail) | 0,08 Go |
+
+Avec le reranker fp32, la VM est montée à 7,46 Go. Pendant les tests, le noyau a tué Ollama trois fois par manque
+de mémoire, chaque fois qu'un script de mesure chargeait un second reranker à côté de l'API : d'où le reranker int8
+par défaut. Ne pas lancer de second process de reranking à côté de la stack ; Ollama se recharge seul après un OOM.
 
 ## 5.7 Dépannage
 
@@ -123,6 +161,8 @@ La cible N2 (réponse complète < 60 s en p50, en streaming) est tenue sans RAG.
 | Génération très lente | Type de CPU `host` ; baisser `LLM_MAX_TOKENS` ; vérifier `docker stats` |
 | Modèles `lexfr` absents d'Open WebUI | `curl -H "Authorization: Bearer $LEXFR_API_KEY" localhost:8000/v1/models` ; vérifier l'URL et la clé de la connexion |
 | Réponses qui ignorent les sources ou sont coupées | Contexte trop petit → `OLLAMA_CONTEXT_LENGTH=8192`, baisser `TOP_K` |
-| Première requête RAG très lente | Téléchargement du reranker (~1 Go) au premier usage, mis en cache dans le volume `models` |
+| Première requête RAG très lente | Téléchargement du reranker (~280 Mo en int8) au premier usage, mis en cache dans le volume `models` |
+| Reranking lent (> 3 s) | Vérifier `RERANKER_MODEL=…-int8`, `CANDIDATES_K=20` et `RERANK_MAX_CHARS=800` dans le `.env` |
+| `Out of memory: Killed process … (llama-server)` dans `dmesg` | RAM pleine : reranker fp32, ou process lancés à côté de la stack ; `docker stats`, puis revenir au reranker int8 |
 | `RuntimeError: No update state yet` | Lancer `lexfr set-state …` ou `lexfr bootstrap` une fois |
 | OOM pendant un gros chargement | Charger les codes un par un (`load-hf --folders …`) ; Qdrant utilise la quantification int8 |
