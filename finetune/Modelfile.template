@@ -1,0 +1,16 @@
+# Ollama model built from the fine-tuned GGUF. Copy the .gguf next to this file, then:
+#   docker compose cp finetune/outputs/lexfr-q4_k_m.gguf ollama:/tmp/  &&  docker compose cp finetune/Modelfile.template ollama:/tmp/Modelfile
+#   docker compose exec ollama ollama create lexfr-ft -f /tmp/Modelfile
+# and set LLM_MODEL=lexfr-ft in .env (restart lexfr-api).
+FROM /tmp/lexfr-q4_k_m.gguf
+
+# Qwen2.5 chat template (ChatML). Change it if you fine-tuned another family.
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+"""
+PARAMETER stop "<|im_end|>"
+PARAMETER temperature 0.1
+PARAMETER num_ctx 8192

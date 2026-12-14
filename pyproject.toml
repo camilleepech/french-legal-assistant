@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legal-assistant"
+version = "0.1.0"
+description = "LexFR — RAG legal assistant for French legislation (LEGI / Légifrance open data)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+  "lxml>=5.0",
+  "numpy>=1.26",
+  "openai>=1.40",
+  "qdrant-client>=1.12",
+  "httpx>=0.27",
+  "python-dotenv>=1.0",
+  "tqdm>=4.66",
+  "unidecode>=1.3",
+  "snowballstemmer>=2.2",
+]
+
+[project.optional-dependencies]
+api = ["fastapi>=0.110", "uvicorn[standard]>=0.29"]
+rerank = ["fastembed>=0.4"]                                   # ONNX cross-encoder, CPU-friendly, no torch
+rerank-torch = ["sentence-transformers>=3.0"]                 # alternative rerankers (needs torch)
+hf = ["huggingface_hub>=0.24", "pyarrow>=15"]                 # pre-embedded AgentPublic/legi dataset
+eval = ["pandas>=2.0", "tabulate>=0.9"]
+finetune = ["torch", "transformers>=4.44", "peft>=0.12", "trl>=0.12", "datasets>=2.20", "bitsandbytes>=0.43", "accelerate>=0.33"]
+dev = ["pytest>=8.0", "ruff>=0.6", "fastapi>=0.110", "httpx>=0.27"]
+
+[project.scripts]
+lexfr = "legal_assistant.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+filterwarnings = ["ignore:Payload indexes have no effect:UserWarning"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501", "B008"]

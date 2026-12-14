@@ -1,0 +1,7 @@
+.git
+.venv
+data
+eval/results
+finetune/outputs
+**/__pycache__
+.env

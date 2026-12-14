@@ -1,0 +1,214 @@
+{
+  "name": "LexFR – nightly LEGI update",
+  "nodes": [
+    {
+      "id": "1b5d75ba-951d-403d-8414-0f36cc1cd991",
+      "name": "Every night 05:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 5,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "01fd5f90-db77-4a7b-a954-30f6906fa475",
+      "name": "Start DILA update",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://lexfr-api:8000/admin/update",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Admin-Token",
+              "value": "={{ $env.LEXFR_ADMIN_TOKEN }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      }
+    },
+    {
+      "id": "27e42acd-cb3a-47fb-a79b-47f0dc8a3596",
+      "name": "Wait 20 min",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        0
+      ],
+      "webhookId": "40b5989b-efa1-4cb1-a9a1-a7fbf9d723d8",
+      "parameters": {
+        "amount": 20,
+        "unit": "minutes"
+      }
+    },
+    {
+      "id": "9f7a4fc9-24bd-4a78-a2a4-a66403ae5ff2",
+      "name": "Get update status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        780,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://lexfr-api:8000/admin/status",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Admin-Token",
+              "value": "={{ $env.LEXFR_ADMIN_TOKEN }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1c9e96e3-9aba-4463-b034-4abdbf0725b3",
+      "name": "Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "63b20186-fac4-4ed3-96e7-82a60286dca9",
+              "leftValue": "={{ $json.error }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "be3391d0-c40d-464d-a899-b69bec026170",
+      "name": "Alert (replace by Email / Discord / Slack node)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -100
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "43b886a2-e0e1-46a0-91e2-a94391701df5",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -260
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 220,
+        "content": "## Keep the legal corpus up to date\nDILA publishes a LEGI archive every day. This workflow asks the LexFR API to download and apply every archive published since the last run (new article versions are indexed, modified/repealed versions are removed).\n\nPrerequisite: the index was built and `lexfr set-state` / `lexfr bootstrap` was run once.\nActivate the workflow (toggle top-right) to enable the schedule."
+      }
+    }
+  ],
+  "connections": {
+    "Every night 05:30": {
+      "main": [
+        [
+          {
+            "node": "Start DILA update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start DILA update": {
+      "main": [
+        [
+          {
+            "node": "Wait 20 min",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 20 min": {
+      "main": [
+        [
+          {
+            "node": "Get update status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get update status": {
+      "main": [
+        [
+          {
+            "node": "Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Failed?": {
+      "main": [
+        [
+          {
+            "node": "Alert (replace by Email / Discord / Slack node)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

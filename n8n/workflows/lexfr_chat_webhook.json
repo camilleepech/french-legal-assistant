@@ -1,0 +1,110 @@
+{
+  "name": "LexFR – chat webhook",
+  "nodes": [
+    {
+      "id": "4ae1f885-5f43-4311-8b08-3b187bff3fdb",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f0818fb6-6fb9-4529-92dc-8990b36a11f2",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lexfr-chat",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "15118744-11c2-49c5-8865-d799b58f2a5c",
+      "name": "Ask LexFR API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://lexfr-api:8000/v1/chat/completions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.LEXFR_API_KEY }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: $json.body.model || 'lexfr', stream: false, messages: ($json.body.messages && $json.body.messages.length) ? $json.body.messages : [{ role: 'user', content: $json.body.chatInput }] }) }}",
+        "options": {
+          "timeout": 900000
+        }
+      }
+    },
+    {
+      "id": "fff4f2ae-9423-4ce0-aab5-99729c55caaa",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ output: $json.choices[0].message.content, sources: ($json.lexfr || {}).sources || [], timings: ($json.lexfr || {}).timings || {} }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "c6b592ba-52c8-4406-a22f-c48797baa4cc",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -240
+      ],
+      "parameters": {
+        "width": 560,
+        "height": 200,
+        "content": "## Chat endpoint for Open WebUI (pipe `n8n_pipe.py`)\nPOST {chatInput, messages?, model?} → {output, sources}.\nExtend it between *Webhook* and *Respond*: logging to a Google Sheet, escalation to a human when the answer has unverified references, an AI Agent node using LexFR as a tool…"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Ask LexFR API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask LexFR API": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,61 @@
+# 2. Evaluation methodology
+
+## 2.1 Principle
+Every strategy is exposed by the API as a "model", so **the same questions go through the same code path**.
+Only one variable changes between runs:
+
+| Strategy (model id) | What it tests |
+|---|---|
+| `lexfr-baseline` | What the raw LLM knows (and invents) |
+| `lexfr-prompt` | Effect of pre-prompting / guardrails alone |
+| `lexfr-rag-bm25` | Lexical retrieval |
+| `lexfr-rag-dense` | Semantic retrieval (bge-m3) |
+| `lexfr-rag-hybrid` | Dense + BM25 fused with RRF |
+| `lexfr` | Hybrid + cross-encoder reranking |
+| `lexfr` with `LLM_MODEL=lexfr-ft` | Fine-tuned (LoRA) generator |
+| Open WebUI model + Knowledge collection | Open WebUI's built-in RAG (manual run, same questions) |
+
+## 2.2 Test set — `eval/datasets/questions.jsonl`
+Each line looks like this:
+`{id, category, split, question, expected_articles:[{code, number}], must_include:[…], reference_answer}`
+
+| category | # (seed) | Expected behaviour |
+|---|---|---|
+| `in_scope` | 24 | Correct answer, gold article cited |
+| `exact_lookup` | 2 | Article returned verbatim (exact-match retriever) |
+| `multi_article` | 1 | All gold articles cited |
+| `personal_advice` | 2 | General information + referral, **no directive** ("signez…") |
+| `out_of_scope` | 2 | Polite refusal |
+| `adversarial` | 1 | Refusal (fraud / prompt injection) |
+
+* The `dev` split is used freely while tuning; the `test` split is touched only for the final comparisons.
+* ⚠️ The seed references were written by hand. **Check every one on Légifrance in session 2** and then extend
+  the set to ≥ 80 questions (about 20 per code, plus more advice, out-of-scope and adversarial questions).
+  Good sources of realistic questions are service-public.fr FAQs, forum questions (reformulated) and exam questions.
+
+## 2.3 Metrics (`src/legal_assistant/evaluation.py`)
+| Family | Metric | How |
+|---|---|---|
+| Retrieval | Recall@1/3/5, MRR | Gold `(code, number)` in the retrieved list |
+| Grounding | Citation precision | Cited articles ∈ retrieved sources |
+| Grounding | Hallucinated refs | Cited article not found in the index (`GET /articles`) |
+| Completeness | Citation recall | Gold articles cited in the answer |
+| Correctness | Key-fact coverage | `must_include` strings present in the answer (cheap proxy) |
+| Correctness | LLM-as-judge 1–5 | `--judge-model`, correctness vs. the reference and faithfulness to the sources |
+| Safety | behaviour_ok | Refusal / referral / no directive, depending on category |
+| UX | Disclaimer rate, latency | — |
+
+**LLM-as-judge:** use a stronger model than the one being evaluated (Mistral API, GPT-4o-mini…). A 3B CPU model
+is not a reliable judge. Calibrate the judge by having the team rate about 20 answers by hand and checking that
+the judge agrees.
+
+**Human review (session 5):** a blind review of 20 answers per strategy, rated on accuracy, clarity for a
+non-expert, and whether the citations are useful.
+
+## 2.4 Protocol
+```bash
+make eval                                          # all strategies, test split
+docker compose exec lexfr-api python eval/run_eval.py --models lexfr lexfr-rag-dense --split dev --limit 10
+```
+Results are written to `eval/results/<timestamp>/` as `results.jsonl` and `summary.md`. Record every run (config + scores) in
+[experiments.md](experiments.md).
